@@ -1,4 +1,4 @@
-"""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
+""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
 
 Workflow
   1. Upload an image (png, jpg, gif, tiff, ...).
@@ -20,13 +20,14 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from PIL import Image, ImageDraw, ImageOps
 from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.set_page_config(page_title="Plot Digitizer", layout="wide")
 
-PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
-           "#008080", "#f032e6", "#9a6324", "#800000", "#000075"]
+PALETTE = ["#ff2e93", "#00b7ff", "#39d353", "#ff8a00", "#9b5cff",
+           "#ffd400", "#ff3b30", "#00c2a8", "#2f6bff", "#c026d3"]
 CAL_NAMES = ["Point 1: origin / reference", "Point 2: on the x-axis", "Point 3: on the y-axis"]
 CAL_SHORT = ["O", "X", "Y"]
 
@@ -71,8 +72,11 @@ def render_view(im, datasets, cal, zoom, panx, pany, disp_w):
         for p in d["pts"]:
             x, y = to_view(p)
             if -10 <= x <= disp_w + 10 and -10 <= y <= disp_h + 10:
-                draw.ellipse([x - 8, y - 8, x + 8, y + 8], fill="white")
-                draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=d["color"], outline="#1f2937", width=1)
+                draw.ellipse([x - 9, y - 9, x + 9, y + 9], fill="white")
+                draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=d["color"], outline="#111111", width=2)
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # reticle ticks
+                    draw.line([x + dx * 10, y + dy * 10, x + dx * 15, y + dy * 15], fill="#111111", width=3)
+                    draw.line([x + dx * 10, y + dy * 10, x + dx * 15, y + dy * 15], fill=d["color"], width=1)
     for i, p in enumerate(cal):
         if p is not None:
             x, y = to_view(p)
@@ -190,35 +194,120 @@ def build_csv(datasets, tf, xl, yl):
 # --------------------------------------------------------------------------- styling
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;500;600;700&display=swap');
+html, body, [class*="css"], .stApp { font-family: 'Fredoka', sans-serif; }
+.stApp { background:
+    radial-gradient(rgba(255,255,255,.07) 1.5px, transparent 1.5px) 0 0 / 26px 26px,
+    radial-gradient(circle at 15% 0%, #4a1fb8 0%, #1d1058 45%, #0b0626 100%);
+  background-attachment: fixed; }
+header[data-testid="stHeader"] { background: transparent; }
 .block-container { padding-top: 1.6rem; max-width: 1600px; }
 footer { visibility: hidden; }
-.hero { background: linear-gradient(120deg, #4f46e5 0%, #0ea5e9 100%); padding: 1.3rem 1.8rem;
-        border-radius: 16px; margin-bottom: 0.8rem; box-shadow: 0 6px 20px rgba(79,70,229,.25); }
-.hero h1 { color: #fff !important; margin: 0; padding: 0; font-size: 2rem; font-weight: 700; }
-.hero p { color: rgba(255,255,255,.9); margin: .3rem 0 0; font-size: 1rem; }
-.steps { display: flex; gap: .5rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
-.step { padding: .3rem .9rem; border-radius: 999px; background: rgba(128,128,128,.15);
-        font-size: .85rem; font-weight: 500; }
-.step.done { background: rgba(34,197,94,.18); color: #16a34a; }
-.step.now { background: #4f46e5; color: #fff; box-shadow: 0 2px 8px rgba(79,70,229,.4); }
-.pill { display: inline-block; padding: .2rem .7rem; margin: 0 .35rem .35rem 0; border-radius: 999px;
-        border: 2px solid rgba(128,128,128,.3); font-size: .82rem; font-weight: 500; }
-.pill.active { background: rgba(128,128,128,.15); }
-div.stButton > button, div.stDownloadButton > button { border-radius: 10px; font-weight: 600; }
-div.stDownloadButton > button { background: linear-gradient(120deg, #4f46e5, #0ea5e9); color: #fff; border: 0; }
-div.stDownloadButton > button:hover { filter: brightness(1.1); color: #fff; }
-[data-testid="stSidebar"] { border-right: 1px solid rgba(128,128,128,.2); }
-[data-testid="stMetric"] { background: rgba(128,128,128,.08); padding: .5rem .9rem; border-radius: 12px; }
-[data-testid="stExpander"] { border-radius: 12px; }
-iframe { border-radius: 12px; }
+
+/* text on the dark background */
+.stApp [data-testid="stMarkdownContainer"] *, .stApp label, .stApp [data-testid="stWidgetLabel"] *,
+.stApp [data-testid="stMetricLabel"] *, .stApp [data-testid="stMetricValue"],
+.stApp [data-testid="stCaptionContainer"] *, .stApp summary *, .stApp [data-testid="stCheckbox"] * { color: #f4f1ff; }
+
+/* hero banner */
+.hero { background: repeating-linear-gradient(45deg, rgba(255,255,255,.08) 0 14px, transparent 14px 28px),
+        linear-gradient(120deg, #ff2e93 0%, #ff8a00 55%, #ffd400 100%);
+        border: 4px solid #111; border-radius: 20px; padding: 1.1rem 1.8rem; margin-bottom: .9rem;
+        box-shadow: 8px 8px 0 #000; overflow: hidden; }
+.hero h1 { font-family: 'Bungee', cursive; color: #1b1340 !important; margin: 0; padding: 0;
+           font-size: 2.2rem; letter-spacing: 1px; text-shadow: 3px 3px 0 #fff; }
+.hero p { color: #1b1340 !important; margin: .3rem 0 0; font-size: 1.05rem; font-weight: 600; }
+.stamp { float: right; font-family: 'Bungee', cursive; border: 4px solid #e11d48; color: #e11d48 !important;
+         padding: .1rem .7rem; border-radius: 8px; transform: rotate(6deg); font-size: 1.1rem;
+         background: rgba(255,255,255,.55); }
+
+/* mission progress chips */
+.steps { display: flex; gap: .6rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
+.step { padding: .3rem 1rem; border-radius: 999px; background: rgba(255,255,255,.1);
+        border: 2px solid rgba(255,255,255,.35); font-size: .9rem; font-weight: 600; color: #cfc6ff !important; }
+.step.done { background: #39d353; border-color: #111; color: #0b2a12 !important; box-shadow: 3px 3px 0 #000; }
+.step.now { background: #ffd400; border-color: #111; color: #1b1340 !important; box-shadow: 3px 3px 0 #000;
+            transform: rotate(-2deg); }
+.pill { display: inline-block; padding: .2rem .8rem; margin: 0 .4rem .4rem 0; border-radius: 999px;
+        border: 3px solid; font-size: .85rem; font-weight: 600; background: rgba(255,255,255,.06); }
+.pill.active { background: rgba(255,255,255,.22); box-shadow: 3px 3px 0 #000; }
+
+/* sidebar */
+[data-testid="stSidebar"] { background: linear-gradient(180deg, #2a1470, #14093f); border-right: 4px solid #ff2e93; }
+.stApp [data-testid="stExpander"] { background: rgba(255,255,255,.06); border: 2px solid #ff2e93; border-radius: 14px; }
+
+/* inputs */
+.stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="select"] > div,
+.stApp [data-baseweb="textarea"] { background: #2b1b78 !important; border-radius: 10px !important;
+        border-color: #6f55ff !important; }
+.stApp input, .stApp textarea, .stApp [data-baseweb="select"] * { color: #fff !important; }
+.stApp ::placeholder { color: #b9aef5 !important; }
+.stApp [data-baseweb="slider"] [role="slider"] { background: #ff2e93 !important; border: 2px solid #fff; }
+.stApp [data-testid="stSliderThumbValue"], .stApp [data-testid^="stTickBar"] { color: #ffd400 !important; }
+.stApp [data-testid="stFileUploaderDropzone"] { background: rgba(255,255,255,.08); border: 2px dashed #00e0c6;
+        border-radius: 14px; }
+
+/* buttons */
+.stApp [data-testid="stBaseButton-secondary"], .stApp button[kind="secondary"] {
+    background: #ff2e93; border: 2px solid #fff; border-radius: 12px; font-weight: 600; box-shadow: 3px 3px 0 #000; }
+.stApp [data-testid="stBaseButton-secondary"] *, .stApp button[kind="secondary"] * { color: #fff !important; }
+.stApp [data-testid="stBaseButton-secondary"]:hover, .stApp button[kind="secondary"]:hover {
+    transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #000; border-color: #ffd400; }
+.stApp .stDownloadButton button { background: linear-gradient(120deg, #00e0c6, #00a8ff); border: 3px solid #111;
+    border-radius: 14px; font-weight: 700; box-shadow: 4px 4px 0 #000; }
+.stApp .stDownloadButton button * { color: #10113a !important; }
+
+/* readouts */
+[data-testid="stMetric"] { background: rgba(0,224,198,.12); border: 2px solid #00e0c6; border-radius: 14px;
+        padding: .5rem .9rem; box-shadow: 3px 3px 0 #000; }
+.stApp [data-testid="stAlert"] { background: #fff176 !important; border: 3px solid #111; border-radius: 14px;
+        box-shadow: 4px 4px 0 #111; }
+.stApp [data-testid="stAlert"] * { color: #1b1340 !important; }
+.stApp [data-testid="stAlertContainer"] { background: transparent !important; }
+[data-testid="stDataFrame"], [data-testid="stDataEditor"] { border: 3px solid #ff2e93; border-radius: 12px;
+        overflow: hidden; box-shadow: 4px 4px 0 #000; }
+.stApp iframe { border: 3px solid #00e0c6; border-radius: 14px; box-shadow: 6px 6px 0 #000; background: #fff; }
+.stApp iframe[height="0"] { border: 0 !important; box-shadow: none !important; }
 </style>
 """
 
 
+UNDO_JS = """
+<script>
+// Ctrl+Z / Cmd+Z -> click the sidebar "Undo" button.
+// Streamlit has no keyboard-shortcut API, so we attach a keydown listener to the parent page
+// and to every same-origin iframe (the image component takes focus after you click on it).
+(function () {
+  const top = window.parent;
+  function handler(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+    const t = e.target, tag = (t.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || t.isContentEditable) return;  // keep normal text undo
+    e.preventDefault();
+    const btn = Array.from(top.document.querySelectorAll('button'))
+                     .find(b => b.innerText.includes('Undo'));
+    if (btn) btn.click();
+  }
+  function bind(doc) {
+    if (!doc || doc.__undoBound) return;
+    doc.__undoBound = true;
+    doc.addEventListener('keydown', handler);
+  }
+  function bindAll() {
+    bind(top.document);
+    top.document.querySelectorAll('iframe').forEach(f => {
+      try { bind(f.contentDocument); } catch (err) {}
+    });
+  }
+  bindAll();
+  setInterval(bindAll, 1000);  // iframes get recreated on reruns
+})();
+</script>
+"""
+
+
 def steps_html(states):
-    labels = ["Upload", "Calibrate", "Digitize", "Export"]
+    labels = ["Upload intel", "Calibrate gadget", "Capture data", "Extract files"]
     chips = []
     for i, (lab, s) in enumerate(zip(labels, states), 1):
         mark = "✓" if s == "done" else str(i)
@@ -229,28 +318,29 @@ def steps_html(states):
 # --------------------------------------------------------------------------- UI
 ss = st.session_state
 st.markdown(CSS, unsafe_allow_html=True)
-st.markdown("<div class='hero'><h1>📈 Plot Digitizer</h1>"
-            "<p>Turn a picture of a graph back into numbers — calibrate, click, download.</p></div>",
+components.html(UNDO_JS, height=0)
+st.markdown("<div class='hero'><span class='stamp'>TOP SECRET</span><h1>🕵️ Spy Graph Digitizer</h1>"
+            "<p>Your mission: steal the numbers hiding inside any graph. Calibrate, click, extract.</p></div>",
             unsafe_allow_html=True)
 
 with st.sidebar:
-    st.markdown("### 🖼️ Image")
+    st.markdown("### 🕶️ Intel (image)")
     up = st.file_uploader("Upload a graph image", type=["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"],
                           label_visibility="collapsed")
 
 if up is None:
     st.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
     cols = st.columns(3)
-    cards = [("1 · Calibrate", "Click the origin, a point on the x-axis and a point on the y-axis, then type "
+    cards = [("🎯 1 · Calibrate the gadget", "Click the origin, a point on the x-axis and a point on the y-axis, then type "
                                "their known values. Rotated scans and log axes are supported."),
-             ("2 · Digitize", "Add one or more named datasets and click along each curve. "
+             ("🛰️ 2 · Capture the data", "Add one or more named datasets and click along each curve. "
                               "Zoom in for precision; undo or edit points any time."),
-             ("3 · Export", "Download a tidy CSV with dataset names, axis labels and every x/y value.")]
+             ("📁 3 · Extract the files", "Download a tidy CSV with dataset names, axis labels and every x/y value.")]
     for col, (title, body) in zip(cols, cards):
         with col.container(border=True):
             st.markdown(f"**{title}**")
             st.caption(body)
-    st.info("👈 Upload an image in the sidebar to get started.")
+    st.info("👈 Slip an image into the sidebar to begin the mission.")
     st.stop()
 
 file_bytes = up.getvalue()
@@ -265,7 +355,7 @@ except Exception as e:  # noqa: BLE001
     st.stop()
 
 with st.sidebar:
-    with st.expander("📐 Axes & calibration", expanded=True):
+    with st.expander("📐 Axes & calibration (gadget setup)", expanded=True):
         c1, c2 = st.columns(2)
         xlabel = c1.text_input("x label", "x", key="xlabel") or "x"
         ylabel = c2.text_input("y label", "y", key="ylabel") or "y"
@@ -284,7 +374,7 @@ with st.sidebar:
             st.write(("✅ " if p else "⬜ ") + CAL_NAMES[i] + (f" — ({p[0]:.0f}, {p[1]:.0f}) px" if p else ""))
         st.button("↺ Redo calibration", on_click=cb_reset_cal)
 
-    with st.expander("🗂️ Datasets", expanded=True):
+    with st.expander("🗂️ Datasets (case files)", expanded=True):
         st.text_input("New dataset name", key="new_name", placeholder="e.g. Control group")
         st.button("➕ Add dataset", on_click=cb_add)
         ids = [d["id"] for d in ss.datasets]
@@ -323,12 +413,12 @@ left, right = st.columns([2.2, 1], gap="large")
 with left:
     if any(p is None for p in ss.cal):
         nxt = ss.cal.index(None)
-        st.info(f"**Calibration:** click **{CAL_NAMES[nxt]}** on the image ({nxt + 1}/3). "
+        st.info(f"**🎯 Calibrating gadget:** click **{CAL_NAMES[nxt]}** on the image ({nxt + 1}/3). "
                 "Zoom in from the sidebar for precision.")
     elif tf is None:
         st.warning(tf_err)
     else:
-        st.success(f"**Digitizing:** click to add points to **{ds['name']}**.")
+        st.success(f"**🕵️ Mission live:** click to add points to **{ds['name']}**.")
 
     view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, zoom, panx, pany, disp_w)
     click = streamlit_image_coordinates(view, key=f"img_{ss.file_key}")
@@ -374,7 +464,7 @@ with right:
             st.rerun()  # marks on the image update from the edited table
 
         csv_text = build_csv(ss.datasets, tf, xlabel, ylabel)
-        st.download_button("⬇️ Download CSV", csv_text, file_name="digitized_data.csv",
+        st.download_button("⬇️ Download CSV (mission files)", csv_text, file_name="digitized_data.csv",
                            mime="text/csv")
         with st.expander("Preview full CSV"):
             st.code(csv_text, language="text")
