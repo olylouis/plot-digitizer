@@ -12,6 +12,7 @@ Requirements (requirements.txt): streamlit, pillow, numpy, pandas, streamlit-ima
 """
 
 import csv
+import html
 import io
 import math
 from types import SimpleNamespace
@@ -70,7 +71,8 @@ def render_view(im, datasets, cal, zoom, panx, pany, disp_w):
         for p in d["pts"]:
             x, y = to_view(p)
             if -10 <= x <= disp_w + 10 and -10 <= y <= disp_h + 10:
-                draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=d["color"], outline="black", width=1)
+                draw.ellipse([x - 8, y - 8, x + 8, y + 8], fill="white")
+                draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=d["color"], outline="#1f2937", width=1)
     for i, p in enumerate(cal):
         if p is not None:
             x, y = to_view(p)
@@ -185,21 +187,70 @@ def build_csv(datasets, tf, xl, yl):
     return out.getvalue()
 
 
+# --------------------------------------------------------------------------- styling
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+.block-container { padding-top: 1.6rem; max-width: 1600px; }
+footer { visibility: hidden; }
+.hero { background: linear-gradient(120deg, #4f46e5 0%, #0ea5e9 100%); padding: 1.3rem 1.8rem;
+        border-radius: 16px; margin-bottom: 0.8rem; box-shadow: 0 6px 20px rgba(79,70,229,.25); }
+.hero h1 { color: #fff !important; margin: 0; padding: 0; font-size: 2rem; font-weight: 700; }
+.hero p { color: rgba(255,255,255,.9); margin: .3rem 0 0; font-size: 1rem; }
+.steps { display: flex; gap: .5rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
+.step { padding: .3rem .9rem; border-radius: 999px; background: rgba(128,128,128,.15);
+        font-size: .85rem; font-weight: 500; }
+.step.done { background: rgba(34,197,94,.18); color: #16a34a; }
+.step.now { background: #4f46e5; color: #fff; box-shadow: 0 2px 8px rgba(79,70,229,.4); }
+.pill { display: inline-block; padding: .2rem .7rem; margin: 0 .35rem .35rem 0; border-radius: 999px;
+        border: 2px solid rgba(128,128,128,.3); font-size: .82rem; font-weight: 500; }
+.pill.active { background: rgba(128,128,128,.15); }
+div.stButton > button, div.stDownloadButton > button { border-radius: 10px; font-weight: 600; }
+div.stDownloadButton > button { background: linear-gradient(120deg, #4f46e5, #0ea5e9); color: #fff; border: 0; }
+div.stDownloadButton > button:hover { filter: brightness(1.1); color: #fff; }
+[data-testid="stSidebar"] { border-right: 1px solid rgba(128,128,128,.2); }
+[data-testid="stMetric"] { background: rgba(128,128,128,.08); padding: .5rem .9rem; border-radius: 12px; }
+[data-testid="stExpander"] { border-radius: 12px; }
+iframe { border-radius: 12px; }
+</style>
+"""
+
+
+def steps_html(states):
+    labels = ["Upload", "Calibrate", "Digitize", "Export"]
+    chips = []
+    for i, (lab, s) in enumerate(zip(labels, states), 1):
+        mark = "✓" if s == "done" else str(i)
+        chips.append(f"<span class='step {s}'>{mark} &nbsp;{lab}</span>")
+    return "<div class='steps'>" + "".join(chips) + "</div>"
+
+
 # --------------------------------------------------------------------------- UI
 ss = st.session_state
-st.title("📈 Plot Digitizer")
+st.markdown(CSS, unsafe_allow_html=True)
+st.markdown("<div class='hero'><h1>📈 Plot Digitizer</h1>"
+            "<p>Turn a picture of a graph back into numbers — calibrate, click, download.</p></div>",
+            unsafe_allow_html=True)
 
 with st.sidebar:
-    st.header("1. Image")
-    up = st.file_uploader("Upload a graph image", type=["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"])
+    st.markdown("### 🖼️ Image")
+    up = st.file_uploader("Upload a graph image", type=["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"],
+                          label_visibility="collapsed")
 
 if up is None:
-    st.info("Upload an image of a graph in the sidebar to get started.")
-    st.markdown(
-        "**How it works:** (1) calibrate by clicking the origin, a point on the x-axis and a point on "
-        "the y-axis and entering their values; (2) click on the data points of each dataset; "
-        "(3) download the CSV."
-    )
+    st.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
+    cols = st.columns(3)
+    cards = [("1 · Calibrate", "Click the origin, a point on the x-axis and a point on the y-axis, then type "
+                               "their known values. Rotated scans and log axes are supported."),
+             ("2 · Digitize", "Add one or more named datasets and click along each curve. "
+                              "Zoom in for precision; undo or edit points any time."),
+             ("3 · Export", "Download a tidy CSV with dataset names, axis labels and every x/y value.")]
+    for col, (title, body) in zip(cols, cards):
+        with col.container(border=True):
+            st.markdown(f"**{title}**")
+            st.caption(body)
+    st.info("👈 Upload an image in the sidebar to get started.")
     st.stop()
 
 file_bytes = up.getvalue()
@@ -214,98 +265,116 @@ except Exception as e:  # noqa: BLE001
     st.stop()
 
 with st.sidebar:
-    st.header("2. Axes & calibration")
-    c1, c2 = st.columns(2)
-    xlabel = c1.text_input("x label", "x", key="xlabel") or "x"
-    ylabel = c2.text_input("y label", "y", key="ylabel") or "y"
-    c1, c2 = st.columns(2)
-    c1.checkbox("x axis log scale", key="logx")
-    c2.checkbox("y axis log scale", key="logy")
-    st.caption("Click three points on the image (in order), then enter their data values. "
-               "Pick points that lie on the axes - rotated scans are corrected automatically.")
-    c1, c2 = st.columns(2)
-    c1.number_input("Point 1: x value", value=0.0, format="%g", key="cx0")
-    c2.number_input("Point 1: y value", value=0.0, format="%g", key="cy0")
-    st.number_input("Point 2 (x-axis point): x value", value=1.0, format="%g", key="cx1")
-    st.number_input("Point 3 (y-axis point): y value", value=1.0, format="%g", key="cy1")
-    for i, p in enumerate(ss.cal):
-        st.write(("✅ " if p else "⬜ ") + CAL_NAMES[i] + (f" — pixel ({p[0]:.0f}, {p[1]:.0f})" if p else ""))
-    st.button("Redo calibration", on_click=cb_reset_cal)
+    with st.expander("📐 Axes & calibration", expanded=True):
+        c1, c2 = st.columns(2)
+        xlabel = c1.text_input("x label", "x", key="xlabel") or "x"
+        ylabel = c2.text_input("y label", "y", key="ylabel") or "y"
+        c1, c2 = st.columns(2)
+        c1.checkbox("x log scale", key="logx")
+        c2.checkbox("y log scale", key="logy")
+        st.caption("Click 3 points on the image in order, then enter their data values. "
+                   "Pick points on the axes — rotation is corrected automatically.")
+        c1, c2 = st.columns(2)
+        c1.number_input("Point 1 · x", value=0.0, format="%g", key="cx0")
+        c2.number_input("Point 1 · y", value=0.0, format="%g", key="cy0")
+        c1, c2 = st.columns(2)
+        c1.number_input("Point 2 · x", value=1.0, format="%g", key="cx1", help="Point on the x-axis")
+        c2.number_input("Point 3 · y", value=1.0, format="%g", key="cy1", help="Point on the y-axis")
+        for i, p in enumerate(ss.cal):
+            st.write(("✅ " if p else "⬜ ") + CAL_NAMES[i] + (f" — ({p[0]:.0f}, {p[1]:.0f}) px" if p else ""))
+        st.button("↺ Redo calibration", on_click=cb_reset_cal)
 
-    st.header("3. Datasets")
-    st.text_input("New dataset name", key="new_name", placeholder="e.g. Control group")
-    st.button("➕ Add dataset", on_click=cb_add)
-    ids = [d["id"] for d in ss.datasets]
-    if ss.get("active_id") not in ids:
-        ss.active_id = ids[0]
-    lookup = {d["id"]: d for d in ss.datasets}
-    st.selectbox("Active dataset (clicks go here)", ids, key="active_id",
-                 format_func=lambda i: f"{lookup[i]['name']} ({len(lookup[i]['pts'])} pts)")
-    ds = active_ds()
-    ds["name"] = st.text_input("Rename active dataset", value=ds["name"], key=f"name_{ds['id']}")
-    c1, c2, c3 = st.columns(3)
-    c1.button("↩ Undo", on_click=cb_undo, help="Remove last point of the active dataset")
-    c2.button("Clear", on_click=cb_clear, help="Remove all points of the active dataset")
-    c3.button("🗑 Delete", on_click=cb_delete, help="Delete the active dataset")
-    st.markdown(" ".join(f"<span style='color:{d['color']}'>●</span> {d['name']}" for d in ss.datasets),
-                unsafe_allow_html=True)
+    with st.expander("🗂️ Datasets", expanded=True):
+        st.text_input("New dataset name", key="new_name", placeholder="e.g. Control group")
+        st.button("➕ Add dataset", on_click=cb_add)
+        ids = [d["id"] for d in ss.datasets]
+        if ss.get("active_id") not in ids:
+            ss.active_id = ids[0]
+        lookup = {d["id"]: d for d in ss.datasets}
+        st.selectbox("Active dataset (clicks go here)", ids, key="active_id",
+                     format_func=lambda i: f"{lookup[i]['name']} ({len(lookup[i]['pts'])} pts)")
+        ds = active_ds()
+        ds["name"] = st.text_input("Rename active dataset", value=ds["name"], key=f"name_{ds['id']}")
+        c1, c2, c3 = st.columns(3)
+        c1.button("↩ Undo", on_click=cb_undo, help="Remove last point of the active dataset")
+        c2.button("Clear", on_click=cb_clear, help="Remove all points of the active dataset")
+        c3.button("🗑 Delete", on_click=cb_delete, help="Delete the active dataset")
 
-    st.header("4. View")
-    zoom = st.slider("Zoom", 1.0, 10.0, 1.0, 0.25)
-    panx = st.slider("Pan left ↔ right", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
-    pany = st.slider("Pan up ↔ down", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
-    disp_w = st.slider("Display width (px)", 500, 1500, 900, 50)
+    with st.expander("🔍 View & zoom", expanded=True):
+        zoom = st.slider("Zoom", 1.0, 10.0, 1.0, 0.25)
+        panx = st.slider("Pan left ↔ right", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
+        pany = st.slider("Pan up ↔ down", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
+        disp_w = st.slider("Display width (px)", 500, 1500, 900, 50)
 
 tf, tf_err = get_transform()
 ds = active_ds()
+total_pts = sum(len(d["pts"]) for d in ss.datasets)
 
-# ---- instruction banner
-if any(p is None for p in ss.cal):
-    nxt = ss.cal.index(None)
-    st.info(f"**Calibration:** click **{CAL_NAMES[nxt]}** on the image "
-            f"({nxt + 1}/3). Zoom in from the sidebar for precision.")
-elif tf is None:
-    st.warning(tf_err)
-else:
-    st.success(f"**Digitizing:** click to add points to **{ds['name']}**.")
+# ---- progress chips
+st.markdown(steps_html([
+    "done",
+    "done" if tf else "now",
+    ("done" if total_pts else "now") if tf else "",
+    "now" if total_pts else "",
+]), unsafe_allow_html=True)
 
-# ---- image with click capture
-view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, zoom, panx, pany, disp_w)
-click = streamlit_image_coordinates(view, key=f"img_{ss.file_key}")
-if click:
-    sig = (click.get("x"), click.get("y"), click.get("unix_time"))
-    if sig != ss.last_click:
-        ss.last_click = sig
-        px = l + click["x"] / click["width"] * (r - l)
-        py = t + click["y"] / click["height"] * (b - t)
-        if any(p is None for p in ss.cal):
-            ss.cal[ss.cal.index(None)] = (px, py)
-            st.rerun()
-        elif tf is not None:
-            ds["pts"].append((px, py))
+left, right = st.columns([2.2, 1], gap="large")
+
+with left:
+    if any(p is None for p in ss.cal):
+        nxt = ss.cal.index(None)
+        st.info(f"**Calibration:** click **{CAL_NAMES[nxt]}** on the image ({nxt + 1}/3). "
+                "Zoom in from the sidebar for precision.")
+    elif tf is None:
+        st.warning(tf_err)
+    else:
+        st.success(f"**Digitizing:** click to add points to **{ds['name']}**.")
+
+    view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, zoom, panx, pany, disp_w)
+    click = streamlit_image_coordinates(view, key=f"img_{ss.file_key}")
+    if click:
+        sig = (click.get("x"), click.get("y"), click.get("unix_time"))
+        if sig != ss.last_click:
+            ss.last_click = sig
+            px = l + click["x"] / click["width"] * (r - l)
+            py = t + click["y"] / click["height"] * (b - t)
+            if any(p is None for p in ss.cal):
+                ss.cal[ss.cal.index(None)] = (px, py)
+                st.rerun()
+            elif tf is not None:
+                ds["pts"].append((px, py))
+                ss.ver += 1
+                st.rerun()
+
+with right:
+    m1, m2 = st.columns(2)
+    m1.metric("Points (active)", len(ds["pts"]))
+    m2.metric("Points (all)", total_pts)
+    st.markdown("".join(
+        f"<span class='pill{' active' if d['id'] == ds['id'] else ''}' style='border-color:{d['color']}'>"
+        f"<span style='color:{d['color']}'>●</span> {html.escape(d['name'])} · {len(d['pts'])}</span>"
+        for d in ss.datasets), unsafe_allow_html=True)
+
+    st.markdown(f"##### Points — {ds['name']}")
+    if tf is None:
+        st.caption("Finish calibration to see and edit data values.")
+    else:
+        df = pd.DataFrame([tf.to_data(*p) for p in ds["pts"]], columns=["x", "y"], dtype=float)
+        edited = st.data_editor(
+            df, num_rows="dynamic", hide_index=True,
+            key=f"ed_{ds['id']}_{ss.ver}",
+            column_config={"x": st.column_config.NumberColumn(xlabel, format="%.6g"),
+                           "y": st.column_config.NumberColumn(ylabel, format="%.6g")},
+        )
+        new = edited.dropna(subset=["x", "y"])
+        if len(new) != len(df) or not np.allclose(new.values.astype(float), df.values, rtol=1e-9, atol=0):
+            pts = [tf.to_pixel(float(x), float(y)) for x, y in new.values]
+            ds["pts"] = [p for p in pts if p is not None]
             ss.ver += 1
-            st.rerun()
+            st.rerun()  # marks on the image update from the edited table
 
-# ---- editable table for the active dataset
-st.subheader(f"Points — {ds['name']}")
-if tf is None:
-    st.caption("Finish calibration to see and edit data values.")
-else:
-    df = pd.DataFrame([tf.to_data(*p) for p in ds["pts"]], columns=["x", "y"], dtype=float)
-    edited = st.data_editor(
-        df, num_rows="dynamic", hide_index=True, use_container_width=True,
-        key=f"ed_{ds['id']}_{ss.ver}",
-        column_config={"x": st.column_config.NumberColumn(xlabel, format="%.6g"),
-                       "y": st.column_config.NumberColumn(ylabel, format="%.6g")},
-    )
-    new = edited.dropna(subset=["x", "y"])
-    if len(new) != len(df) or not np.allclose(new.values.astype(float), df.values, rtol=1e-9, atol=0):
-        pts = [tf.to_pixel(float(x), float(y)) for x, y in new.values]
-        ds["pts"] = [p for p in pts if p is not None]
-        ss.ver += 1
-        st.rerun()  # marks on the image update from the edited table
-
-    csv_text = build_csv(ss.datasets, tf, xlabel, ylabel)
-    st.download_button("⬇️ Download CSV", csv_text, file_name="digitized_data.csv", mime="text/csv")
-    with st.expander("Preview full CSV"):
-        st.code(csv_text, language="text")
+        csv_text = build_csv(ss.datasets, tf, xlabel, ylabel)
+        st.download_button("⬇️ Download CSV", csv_text, file_name="digitized_data.csv",
+                           mime="text/csv")
+        with st.expander("Preview full CSV"):
+            st.code(csv_text, language="text")
