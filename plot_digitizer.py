@@ -1,4 +1,4 @@
-""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
+"""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
 
 Workflow
   1. Upload an image (png, jpg, gif, tiff, ...).
