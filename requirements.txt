@@ -1,0 +1,5 @@
+streamlit
+pillow
+numpy
+pandas
+streamlit-image-coordinates>=0.1.6
