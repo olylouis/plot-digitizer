@@ -255,6 +255,34 @@ def cb_move(delta):
         ss.ver += 1
 
 
+def cb_add_point():
+    """Append a point typed in as data values (x, y) to the active dataset."""
+    ss = st.session_state
+    d = active_ds()
+    tf, _ = get_transform()
+    ss.pt_msg = ""
+    if d is None or tf is None:
+        ss.pt_msg = "Select a dataset and finish calibration first."
+        return
+    p = tf.to_pixel(float(ss.np_x), float(ss.np_y))
+    if p is None:
+        ss.pt_msg = "That value can't be placed (log axes need positive numbers)."
+        return
+    d["pts"].append(p)
+    ss.ver += 1
+
+
+def cb_delete_point():
+    """Delete the numbered point chosen in the popover from the active dataset."""
+    ss = st.session_state
+    d = active_ds()
+    if d and d["pts"]:
+        i = int(ss.get("del_pt", 1)) - 1
+        if 0 <= i < len(d["pts"]):
+            d["pts"].pop(i)
+            ss.ver += 1
+
+
 # --------------------------------------------------------------------------- calibration math
 def get_transform():
     """Affine pixel<->data transform from the two axis lines. Returns (transform, error_message).
@@ -351,45 +379,91 @@ def make_figure(datasets, tf, xl, yl, logx, logy, title, connect, snap=True):
     return fig, plotted
 
 
-def text_on(hex_color):
-    """Readable text colour (dark or white) for a given background colour."""
-    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
-    return "#111111" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#ffffff"
-
-
 # --------------------------------------------------------------------------- styling
 CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+:root { --purple: #6c47ff; --purple-2: #8a6dff; --card: #151030; --field: #14102b;
+        --line: rgba(255,255,255,.13); --text: #f3f0ff; --muted: #b4acd6; }
 html, body, [class*="css"], .stApp { font-family: 'Inter', sans-serif; }
-.block-container { max-width: 1500px; padding-top: 2rem; padding-bottom: 3rem; }
+
+/* page: deep purple with a warm glow in the top-right corner */
+.stApp { background:
+    radial-gradient(ellipse 75% 55% at 12% 0%, rgba(96,44,205,.75) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 45% at 100% 0%, rgba(240,170,150,.50) 0%, transparent 65%),
+    linear-gradient(180deg, #190b3b 0%, #0c0722 45%, #070413 100%);
+  background-attachment: fixed; }
+header[data-testid="stHeader"] { background: transparent; }
 footer { visibility: hidden; }
+.block-container { max-width: 1500px; padding-top: 1.4rem; padding-bottom: 3rem; }
+[data-testid="stSidebar"] { background: #0d0824; border-right: 1px solid var(--line); }
 
-/* every button is the same size and fills its column, so rows line up */
+/* text */
+.stApp [data-testid="stMarkdownContainer"] *, .stApp label, .stApp [data-testid="stWidgetLabel"] *,
+.stApp summary *, .stApp [data-testid="stCheckbox"] *, .stApp [data-testid="stHeading"] *,
+.stApp [data-testid="stMetricValue"], .stApp [data-testid="stMetricLabel"] * { color: var(--text); }
+.stApp [data-testid="stCaptionContainer"] * { color: var(--muted); }
+
+/* top navigation bar */
+.brand { font-weight: 700; font-size: 1.15rem; color: #fff; white-space: nowrap; }
+.nav { display: flex; gap: 1.7rem; align-items: center; flex-wrap: wrap; }
+.nav-item { font-weight: 500; font-size: .95rem; opacity: .6; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+.nav-item.done { opacity: 1; }
+.nav-item.now { opacity: 1; border-bottom-color: var(--purple-2); font-weight: 600; }
+.section-label { font-size: .78rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+        color: var(--muted); margin: .7rem 0 .35rem; }
+
+/* landing hero */
+.hero { text-align: center; padding: 3.6rem 1rem 1.6rem; }
+.hero h1 { font-size: 3.6rem; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; margin: 0; padding: 0; }
+.hero p { font-size: 1.2rem; color: #d9d3f5 !important; margin: 1.1rem 0 1.6rem; }
+.cta { display: inline-block; background: var(--purple); color: #fff !important; padding: .75rem 1.4rem;
+       border-radius: 10px; font-weight: 600; }
+
+/* cards */
+[class*="st-key-card_"] { background: var(--card); border: 1px solid var(--line) !important; border-radius: 14px; }
+
+/* buttons: all the same size; dark outlined = secondary, purple = primary */
 .stApp .stButton > button, .stApp .stDownloadButton > button, .stApp [data-testid="stPopover"] button {
-    width: 100%; min-height: 2.8rem; border-radius: 10px; font-weight: 600; }
-.st-key-undo_btn button { background: #2563eb !important; border-color: #2563eb !important; }
-.st-key-undo_btn button, .st-key-undo_btn button * { color: #ffffff !important; }
-.st-key-undo_btn button:disabled { opacity: .35; }
+    width: 100%; min-height: 2.8rem; border-radius: 10px; font-weight: 600;
+    background: #1b1636; border: 1px solid var(--line); }
+.stApp .stButton > button *, .stApp .stDownloadButton > button *, .stApp [data-testid="stPopover"] button * { color: #fff !important; }
+.stApp .stButton > button:hover, .stApp .stDownloadButton > button:hover, .stApp [data-testid="stPopover"] button:hover {
+    border-color: var(--purple-2); background: #241d4a; }
+.stApp [data-testid="stBaseButton-primary"], .stApp button[kind="primary"] {
+    background: var(--purple) !important; border: 0 !important; }
+.stApp [data-testid="stBaseButton-primary"]:hover, .stApp button[kind="primary"]:hover { background: var(--purple-2) !important; }
+.stApp button:disabled { opacity: .4; }
 
-/* progress chips */
-.steps { display: flex; gap: .5rem; flex-wrap: wrap; margin: .25rem 0 1.1rem; }
-.step { padding: .25rem .9rem; border-radius: 999px; font-size: .85rem; font-weight: 600;
-        border: 1px solid rgba(128,128,128,.4); opacity: .6; }
-.step.done { opacity: 1; border-color: #16a34a; color: #16a34a; }
-.step.now { opacity: 1; background: #2563eb; border-color: #2563eb; color: #ffffff; }
+/* inputs */
+.stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="select"] > div,
+.stApp [data-baseweb="textarea"] { background: var(--field) !important; border-color: var(--line) !important;
+        border-radius: 10px !important; min-height: 2.8rem; }
+.stApp input, .stApp textarea, .stApp [data-baseweb="select"] * { color: #ffffff !important; }
+.stApp ::placeholder { color: #8f86b8 !important; }
+.stApp [data-testid="stNumberInput"] button { background: transparent !important; border: 0; min-height: 0; width: auto; }
+.stApp [data-testid="stSliderThumbValue"], .stApp [data-testid^="stTickBar"] { color: #c7b8ff !important; }
+.stApp [data-baseweb="slider"] [role="slider"] { background: var(--purple) !important; }
+.stApp [data-testid="stFileUploaderDropzone"] { background: var(--field); border: 1px dashed var(--purple-2); border-radius: 12px; }
+[data-baseweb="popover"] [data-baseweb="menu"], [data-baseweb="popover"] ul { background: #171233 !important; }
+[data-baseweb="popover"] li, [data-baseweb="popover"] li * { color: #f3f0ff !important; }
+[data-baseweb="popover"] li:hover { background: rgba(108,71,255,.35) !important; }
+[data-testid="stPopoverBody"] { background: #171233 !important; border: 1px solid var(--line) !important; border-radius: 14px !important; }
+[data-testid="stPopoverBody"] * { color: var(--text); }
 
-/* dataset switch: radio styled as coloured pills (per-dataset colours are injected at run time) */
-.st-key-lk_switch [role="radiogroup"] { gap: .5rem; flex-wrap: wrap; }
-.st-key-lk_switch [role="radiogroup"] > label { border: 2px solid rgba(128,128,128,.4); border-radius: 999px;
-        padding: .3rem 1.1rem; margin: 0; cursor: pointer; }
-.st-key-lk_switch [role="radiogroup"] > label > div:first-child { display: none; }
-.st-key-lk_switch [role="radiogroup"] > label:has(input:checked) { font-weight: 700; }
-
-.st-key-imgwrap { display: flex; justify-content: center; border: 1px solid rgba(128,128,128,.35);
-        border-radius: 12px; padding: .5rem; }
-.section-label { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .7;
-        margin: .6rem 0 .3rem; }
+/* tabs, alerts, tables, image frame */
+.stApp [data-baseweb="tab-list"] { gap: 1.4rem; border-bottom: 1px solid var(--line); }
+.stApp [data-baseweb="tab"] * { color: var(--muted) !important; font-weight: 600; }
+.stApp [data-baseweb="tab"][aria-selected="true"] * { color: #fff !important; }
+.stApp [data-baseweb="tab-highlight"] { background: var(--purple-2) !important; }
+.stApp [data-testid="stAlert"] { background: rgba(108,71,255,.15) !important; border: 1px solid rgba(138,109,255,.5);
+        border-radius: 12px; }
+.stApp [data-testid="stAlert"] * { color: #ece8ff !important; }
+.stApp [data-testid="stAlertContainer"] { background: transparent !important; }
+[data-testid="stDataFrame"], [data-testid="stDataEditor"] { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.st-key-imgwrap { display: flex; justify-content: center; background: #0f0a26; border: 1px solid var(--line);
+        border-radius: 14px; padding: .6rem; }
+.stApp iframe { border-radius: 10px; }
 </style>
 """
 
@@ -428,12 +502,13 @@ UNDO_JS = """
 
 
 def steps_html(states):
+    """Top navigation: Upload / Calibrate / Digitize / Export, highlighted by progress."""
     labels = ["Upload", "Calibrate", "Digitize", "Export"]
-    chips = []
-    for i, (lab, s) in enumerate(zip(labels, states), 1):
-        mark = "✓" if s == "done" else str(i)
-        chips.append(f"<span class='step {s}'>{mark} &nbsp;{lab}</span>")
-    return "<div class='steps'>" + "".join(chips) + "</div>"
+    items = []
+    for lab, s in zip(labels, states):
+        mark = "✓ " if s == "done" else ""
+        items.append(f"<span class='nav-item {s}'>{mark}{lab}</span>")
+    return "<div class='nav'>" + "".join(items) + "</div>"
 
 
 HOW_TO = (
@@ -441,10 +516,10 @@ HOW_TO = (
     "**2 · Calibrate (do this first).** Click two points along the **x-axis**, then two points along the "
     "**y-axis**. Lines are drawn through them and the **origin** is placed where they cross, so tilted scans "
     "work. Type the real axis value at each point in the sidebar, and tick *log scale* for logarithmic axes.\n\n"
-    "**3 · Choose a dataset** with the coloured switch. It stays selected until you pick another one. "
+    "**3 · Choose a dataset** from the dropdown. It stays selected until you pick another one. "
     "Use **Add dataset** for more lines.\n\n"
     "**4 · Click the data points.** Use **Undo** (or Ctrl+Z) to remove the last click, and zoom to click precisely.\n\n"
-    "**5 · Check & export.** Edit or drag points into the right order in the table tab, preview the graph, "
+    "**5 · Check & export.** Edit, add, delete or drag points in the table tab, preview the graph, "
     "then download the **CSV** and the graph as **PNG or PDF**."
 )
 
@@ -472,23 +547,27 @@ if up is not None:
         reset_all()
         st.toast("First, calibrate: click two points on the x-axis, then two on the y-axis.", icon="🎯")
 
-head_l, head_r = st.columns([6, 1.3], vertical_alignment="center")
-head_l.markdown("## 📈 Plot Digitizer")
-with head_r:
+# ---- top bar: brand | progress navigation | help
+h1, h2, h3 = st.columns([2.2, 5, 1.5], vertical_alignment="center")
+h1.markdown("<div class='brand'>📈 Plot Digitizer</div>", unsafe_allow_html=True)
+nav_slot = h2.empty()
+with h3:
     with st.popover("❓ How it works"):
         st.markdown(HOW_TO)
 
 if ss.img_bytes is None:
-    st.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
+    nav_slot.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
+    st.markdown("<div class='hero'><h1>Turn any graph<br>into data</h1>"
+                "<p>Upload a picture of a chart, calibrate the axes, click the points,<br>and download a clean CSV.</p>"
+                "<span class='cta'>← Upload an image in the sidebar</span></div>", unsafe_allow_html=True)
     cols = st.columns(3)
     cards = [("1 · Calibrate", "Click two points on the x-axis and two on the y-axis. Tilted scans and log axes work."),
              ("2 · Digitize", "Pick a dataset, then click along its curve. Zoom, undo and edit any time."),
              ("3 · Export", "Preview the graph and download a CSV, plus the graph as PNG or PDF.")]
-    for col, (title, body) in zip(cols, cards):
-        with col.container(border=True):
+    for n, (col, (title, body)) in enumerate(zip(cols, cards)):
+        with col.container(border=True, key=f"card_{n}"):
             st.markdown(f"**{title}**")
             st.caption(body)
-    st.info("👈 Upload an image in the sidebar to begin.")
     st.stop()
 
 try:
@@ -529,64 +608,12 @@ calibrating = any(p is None for p in ss.cal)
 total_pts = sum(len(d["pts"]) for d in ss.datasets)
 ds = active_ds()
 
+nav_slot.markdown(steps_html(["done", "done" if tf else "now",
+                              ("done" if total_pts else "now") if tf else "",
+                              "now" if total_pts else ""]), unsafe_allow_html=True)
 if locked:
     st.markdown("<style>[class*='st-key-lk_'] { opacity: .35; pointer-events: none; filter: grayscale(.8); }"
                 "</style>", unsafe_allow_html=True)
-
-st.markdown(steps_html(["done", "done" if tf else "now",
-                        ("done" if total_pts else "now") if tf else "",
-                        "now" if total_pts else ""]), unsafe_allow_html=True)
-
-# ---- dataset switch + action bar (all buttons the same size, in one row)
-st.markdown("<div class='section-label'>Dataset · pick one, then click its points</div>", unsafe_allow_html=True)
-by_id = {d["id"]: d for d in ss.datasets}
-ids = list(by_id)
-with st.container(key="lk_switch"):
-    # The selection is stored in ss.active_id and passed back via `index`, so it can never be lost
-    # when labels change (e.g. after renaming) - it stays selected until the user picks another one.
-    choice = st.radio("Dataset", ids, horizontal=True, label_visibility="collapsed", disabled=locked,
-                      index=ids.index(ss.active_id) if ss.get("active_id") in ids else None,
-                      format_func=lambda i: f"{by_id[i]['emoji']}  {by_id[i]['name']}")
-if choice is not None:
-    ss.active_id = choice
-ds = active_ds()
-st.markdown("<style>" + "".join(
-    f".st-key-lk_switch [role='radiogroup'] > label:nth-child({n}) {{ border-color: {d['color']} !important; }}"
-    f".st-key-lk_switch [role='radiogroup'] > label:nth-child({n}):has(input:checked) "
-    f"{{ background: {d['color']} !important; }}"
-    f".st-key-lk_switch [role='radiogroup'] > label:nth-child({n}):has(input:checked) * "
-    f"{{ color: {text_on(d['color'])} !important; }}"
-    for n, d in enumerate(ss.datasets, 1)) + "</style>", unsafe_allow_html=True)
-
-a1, a2, a3, a4, a5 = st.columns(5)
-with a1:
-    can_undo = any(p is not None for p in ss.cal) if calibrating else bool(ds and ds["pts"])
-    st.button("↩ Undo", key="undo_btn", on_click=cb_undo, disabled=not can_undo,
-              help="Removes your last click (a calibration point while calibrating, otherwise a data point). "
-                   "Shortcut: Ctrl+Z / Cmd+Z.")
-with a2:
-    with st.container(key="lk_clear"):
-        st.button("Clear points", on_click=cb_clear, disabled=ds is None, help="Remove all points of this dataset")
-with a3:
-    with st.container(key="lk_add"):
-        with st.popover("＋ Add dataset"):
-            st.text_input("Dataset name", key="new_name", placeholder="e.g. Control group")
-            st.button("Create dataset", on_click=cb_add)
-with a4:
-    with st.container(key="lk_rename"):
-        with st.popover("✏️ Rename"):
-            if ds is None:
-                st.caption("Select a dataset first.")
-            else:
-                ds["name"] = st.text_input("Dataset name", value=ds["name"], key=f"name_{ds['id']}")
-with a5:
-    with st.container(key="lk_delete"):
-        with st.popover("🗑 Delete"):
-            if ds is None:
-                st.caption("Select a dataset first.")
-            else:
-                st.write(f"Delete **{ds['name']}** and its {len(ds['pts'])} points?")
-                st.button("Yes, delete it", on_click=cb_delete)
 
 # ---- status banner
 if calibrating:
@@ -596,17 +623,65 @@ if calibrating:
 elif tf is None:
     st.warning(tf_err)
 elif ds is None:
-    st.info("**Calibration done.** Now select a dataset above, then click its points on the image.")
+    st.info("**Calibration done.** Now choose a dataset from the dropdown, then click its points on the image.")
 else:
-    st.success(f"Adding points to **{ds['name']}** {ds['emoji']}. Pick another dataset above whenever you want to switch.")
+    st.success(f"Adding points to **{ds['name']}** {ds['emoji']}. Choose another dataset from the dropdown whenever you want to switch.")
 
-# ---- zoom (pan sliders appear only when zoomed in)
-zc1, zc2, zc3 = st.columns(3)
-zoom = zc1.slider("🔍 Zoom", 1.0, 10.0, 1.0, 0.25, help="Magnify the image to place points more precisely")
+# ---- row 1: dataset dropdown + dataset actions (same height, aligned along the bottom)
+st.markdown("<div class='section-label'>Dataset</div>", unsafe_allow_html=True)
+by_id = {d["id"]: d for d in ss.datasets}
+ids = list(by_id)
+r1, r2, r3, r4 = st.columns([3, 1.2, 1.2, 1.2], vertical_alignment="bottom")
+with r1:
+    with st.container(key="lk_switch"):
+        # The selection lives in ss.active_id and is passed back via `index`, so it is never lost when
+        # labels change (e.g. after renaming) - it stays selected until the user picks another one.
+        choice = st.selectbox("Dataset", ids, label_visibility="collapsed", disabled=locked,
+                              index=ids.index(ss.active_id) if ss.get("active_id") in ids else None,
+                              placeholder="Select a dataset…",
+                              format_func=lambda i: f"{by_id[i]['emoji']}  {by_id[i]['name']}")
+if choice is not None:
+    ss.active_id = choice
+ds = active_ds()
+if ds is not None:  # colour bar on the dropdown = the active dataset's colour on the image
+    st.markdown(f"<style>.st-key-lk_switch [data-baseweb='select'] > div {{ border-left: 6px solid {ds['color']} "
+                f"!important; }}</style>", unsafe_allow_html=True)
+with r2:
+    with st.container(key="lk_add"):
+        with st.popover("＋ Add dataset"):
+            st.text_input("Dataset name", key="new_name", placeholder="e.g. Control group")
+            st.button("Create dataset", on_click=cb_add, type="primary")
+with r3:
+    with st.container(key="lk_rename"):
+        with st.popover("✏️ Rename"):
+            if ds is None:
+                st.caption("Select a dataset first.")
+            else:
+                ds["name"] = st.text_input("Dataset name", value=ds["name"], key=f"name_{ds['id']}")
+with r4:
+    with st.container(key="lk_delete"):
+        with st.popover("🗑 Delete dataset"):
+            if ds is None:
+                st.caption("Select a dataset first.")
+            else:
+                st.write(f"Delete **{ds['name']}** and its {len(ds['pts'])} points?")
+                st.button("Yes, delete it", on_click=cb_delete, type="primary")
+
+# ---- row 2: image tools (undo, clear, zoom; pan sliders appear when zoomed in)
+b1, b2, b3, b4, b5 = st.columns([1.2, 1.2, 2.6, 1.7, 1.7], vertical_alignment="bottom")
+with b1:
+    can_undo = any(p is not None for p in ss.cal) if calibrating else bool(ds and ds["pts"])
+    st.button("↩ Undo", key="undo_btn", on_click=cb_undo, disabled=not can_undo, type="primary",
+              help="Removes your last click (a calibration point while calibrating, otherwise a data point). "
+                   "Shortcut: Ctrl+Z / Cmd+Z.")
+with b2:
+    with st.container(key="lk_clear"):
+        st.button("Clear points", on_click=cb_clear, disabled=ds is None, help="Remove all points of this dataset")
+zoom = b3.slider("🔍 Zoom", 1.0, 10.0, 1.0, 0.25, help="Magnify the image to place points more precisely")
 panx = pany = 0.5
 if zoom > 1.0:
-    panx = zc2.slider("Pan ↔", 0.0, 1.0, 0.5, 0.01, help="Move the zoomed view left / right")
-    pany = zc3.slider("Pan ↕", 0.0, 1.0, 0.5, 0.01, help="Move the zoomed view up / down")
+    panx = b4.slider("Pan ↔", 0.0, 1.0, 0.5, 0.01, help="Move the zoomed view left / right")
+    pany = b5.slider("Pan ↕", 0.0, 1.0, 0.5, 0.01, help="Move the zoomed view up / down")
 
 # ---- the image: large and centred
 view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, ss.get("active_id"), zoom, panx, pany, DISP_W)
@@ -636,9 +711,10 @@ with tab_pts:
         st.caption("Select a dataset to see and edit its points.")
     else:
         left_col, right_col = st.columns([3, 2], gap="large")
+        n = len(ds["pts"])
         df = pd.DataFrame([tf.to_data(*p) for p in ds["pts"]], columns=["x", "y"], dtype=float)
         with left_col:
-            st.markdown(f"**{ds['emoji']} {ds['name']}** · {len(ds['pts'])} points (editable)")
+            st.markdown(f"**{ds['emoji']} {ds['name']}** · {n} points (editable)")
             edited = st.data_editor(
                 df, num_rows="dynamic", hide_index=True, key=f"ed_{ds['id']}_{ss.ver}",
                 column_config={"x": st.column_config.NumberColumn(xlabel, format="%.6g"),
@@ -650,9 +726,31 @@ with tab_pts:
                 ss.ver += 1
                 st.rerun()  # marks on the image update from the edited table
 
+            # buttons directly below the values: add point | delete point | CSV
+            p1, p2, p3 = st.columns(3, vertical_alignment="bottom")
+            with p1:
+                with st.popover("＋ Add point"):
+                    st.caption("Type a point's values. It is added at the end of this dataset.")
+                    st.number_input(xlabel, value=0.0, format="%g", key="np_x")
+                    st.number_input(ylabel, value=0.0, format="%g", key="np_y")
+                    st.button("Add point", on_click=cb_add_point, type="primary", key="np_go")
+                    if ss.get("pt_msg"):
+                        st.warning(ss.pt_msg)
+            with p2:
+                with st.popover("🗑 Delete point"):
+                    if n == 0:
+                        st.caption("This dataset has no points yet.")
+                    else:
+                        if ss.get("del_pt", 1) > n:
+                            ss.del_pt = n
+                        st.selectbox("Point number (as numbered on the image)", list(range(1, n + 1)), key="del_pt")
+                        st.button("Delete this point", on_click=cb_delete_point, type="primary", key="dp_go")
+            with p3:
+                st.download_button("⬇️ Download CSV", build_csv(ss.datasets, tf, xlabel, ylabel),
+                                   file_name="digitized_data.csv", mime="text/csv", key="dl_csv_table", type="primary")
+
         with right_col:
             st.markdown("**Reorder points**")
-            n = len(ds["pts"])
             if n < 2:
                 st.caption("Add at least two points to reorder them.")
             else:
@@ -679,10 +777,6 @@ with tab_pts:
                     m1.button("▲ Move up", on_click=cb_move, args=(-1,))
                     m2.button("▼ Move down", on_click=cb_move, args=(1,))
 
-    if tf is not None:
-        st.download_button("⬇️ Download CSV (all datasets)", build_csv(ss.datasets, tf, xlabel, ylabel),
-                           file_name="digitized_data.csv", mime="text/csv", key="dl_csv_table")
-
 with tab_prev:
     if tf is None:
         st.caption("Finish calibration, then add some points to preview your graph.")
@@ -704,13 +798,13 @@ with tab_prev:
             fig, plotted = None, False
             st.warning(f"Preview unavailable: {e}")
 
-        st.markdown("<div class='section-label'>Download</div>", unsafe_allow_html=True)
-        d1, d2, d3 = st.columns(3, vertical_alignment="center")
-        d1.download_button("⬇️ CSV (data)", build_csv(ss.datasets, tf, xlabel, ylabel),
-                           file_name="digitized_data.csv", mime="text/csv", key="dl_csv_prev")
-        fmt = d2.radio("Graph file type", ["Image (PNG)", "PDF"], horizontal=True, key="graph_fmt",
-                       label_visibility="collapsed")
-        with d3:
+        # export row: CSV | graph file type | download graph  (all on one line, bottoms aligned)
+        st.markdown("<div class='section-label'>Export</div>", unsafe_allow_html=True)
+        e1, e2, e3 = st.columns(3, vertical_alignment="bottom")
+        e1.download_button("⬇️ Download CSV (data)", build_csv(ss.datasets, tf, xlabel, ylabel),
+                           file_name="digitized_data.csv", mime="text/csv", key="dl_csv_prev", type="primary")
+        fmt = e2.selectbox("Graph file type", ["Image (PNG)", "PDF"], key="graph_fmt")
+        with e3:
             if plotted and fig is not None:
                 try:
                     buf = io.BytesIO()
@@ -720,8 +814,9 @@ with tab_prev:
                     else:
                         fig.savefig(buf, format="pdf", bbox_inches="tight")
                         name, mime, tag = "digitized_graph.pdf", "application/pdf", "PDF"
-                    st.download_button(f"⬇️ Graph ({tag})", buf.getvalue(), file_name=name, mime=mime, key="dl_graph")
+                    st.download_button(f"⬇️ Download graph ({tag})", buf.getvalue(), file_name=name, mime=mime,
+                                       key="dl_graph", type="primary")
                 except Exception as e:  # noqa: BLE001
                     st.warning(f"Could not create that file: {e}")
             else:
-                st.button("⬇️ Graph (add points first)", disabled=True, key="dl_graph_off")
+                st.button("⬇️ Download graph (add points first)", disabled=True, key="dl_graph_off")
