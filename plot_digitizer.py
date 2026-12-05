@@ -312,17 +312,19 @@ def build_csv(datasets, tf, xl, yl):
     return out.getvalue()
 
 
-def make_figure(datasets, tf, xl, yl, logx, logy, title, connect):
+def make_figure(datasets, tf, xl, yl, logx, logy, title, connect, snap=True):
     """Matplotlib figure of the digitized data (same dataset colours and axis scales as the app)."""
     from matplotlib.figure import Figure  # imported here so a missing matplotlib can't break the whole app
     fig = Figure(figsize=(8, 5.5), dpi=100)
     ax = fig.subplots()
     plotted = False
+    all_xy = []
     for d in datasets:
         if not d["pts"]:
             continue
         xy = np.array([tf.to_data(*p) for p in d["pts"]], dtype=float)
-        ax.plot(xy[:, 0], xy[:, 1], marker="o", markersize=6, markeredgecolor="black",
+        all_xy.append(xy)
+        ax.plot(xy[:, 0], xy[:, 1], marker="o", markersize=6, markeredgecolor="black", clip_on=False,
                 linestyle="-" if connect else "none", linewidth=1.5, color=d["color"], label=d["name"])
         plotted = True
     ax.set_xlabel(xl)
@@ -332,6 +334,15 @@ def make_figure(datasets, tf, xl, yl, logx, logy, title, connect):
     if logy:
         ax.set_yscale("log")
     ax.grid(True, which="both", alpha=0.3)
+    if snap and plotted:
+        # start each axis exactly at the smallest data value (so the first points sit ON the axis line);
+        # keep a little blank space at the far end. Matplotlib's default pads both ends by 5%.
+        pts = np.vstack(all_xy)
+        for k, (log, setlim) in enumerate(((logx, ax.set_xlim), (logy, ax.set_ylim))):
+            lo, hi = float(np.nanmin(pts[:, k])), float(np.nanmax(pts[:, k]))
+            if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+                continue
+            setlim(lo, hi * (hi / lo) ** 0.05 if log and lo > 0 else hi + 0.05 * (hi - lo))
     if title:
         ax.set_title(title)
     if plotted:
@@ -676,11 +687,15 @@ with tab_prev:
     if tf is None:
         st.caption("Finish calibration, then add some points to preview your graph.")
     else:
-        pc1, pc2 = st.columns([3, 1], vertical_alignment="bottom")
+        pc1, pc2 = st.columns([3, 1.4], vertical_alignment="bottom")
         gtitle = pc1.text_input("Graph title (optional)", key="gtitle")
-        connect = pc2.checkbox("Connect points", value=True, key="connect")
+        with pc2:
+            connect = st.checkbox("Connect points", value=True, key="connect")
+            snap = st.checkbox("Start axes at first data", value=True, key="snap",
+                               help="On: the smallest x and y values sit exactly on the axes. "
+                                    "Off: leaves a small blank margin around the data.")
         try:
-            fig, plotted = make_figure(ss.datasets, tf, xlabel, ylabel, ss.logx, ss.logy, gtitle, connect)
+            fig, plotted = make_figure(ss.datasets, tf, xlabel, ylabel, ss.logx, ss.logy, gtitle, connect, snap)
             if plotted:
                 st.pyplot(fig)
             else:
