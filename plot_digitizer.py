@@ -382,7 +382,7 @@ def make_figure(datasets, tf, xl, yl, logx, logy, title, connect, snap=True):
 # --------------------------------------------------------------------------- styling
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
 :root { --purple: #6c47ff; --purple-2: #8a6dff; --card: #151030; --field: #14102b;
         --line: rgba(255,255,255,.13); --text: #f3f0ff; --muted: #b4acd6; }
 html, body, [class*="css"], .stApp { font-family: 'Inter', sans-serif; }
@@ -404,19 +404,23 @@ footer { visibility: hidden; }
 .stApp [data-testid="stMetricValue"], .stApp [data-testid="stMetricLabel"] * { color: var(--text); }
 .stApp [data-testid="stCaptionContainer"] * { color: var(--muted); }
 
-/* top navigation bar */
-.brand { font-weight: 700; font-size: 1.15rem; color: #fff; white-space: nowrap; }
-.nav { display: flex; gap: 1.7rem; align-items: center; flex-wrap: wrap; }
-.nav-item { font-weight: 500; font-size: .95rem; opacity: .6; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+/* title block, with the step navigation underneath */
+.site-title { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; color: #fff;
+        font-size: clamp(2.6rem, 5.5vw, 4.2rem); line-height: 1.04; letter-spacing: -.01em; }
+.site-sub { font-size: 1.08rem; color: var(--muted); margin-top: .45rem; letter-spacing: .01em; }
+.stApp [data-testid="stHeading"] * { font-family: 'Playfair Display', Georgia, serif; }
+.nav { display: flex; gap: 2.2rem; align-items: center; flex-wrap: wrap; margin: .9rem 0 .3rem;
+        padding: .7rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.nav-item { font-weight: 500; font-size: 1.02rem; letter-spacing: .02em; opacity: .6; padding-bottom: 3px;
+        border-bottom: 2px solid transparent; }
 .nav-item.done { opacity: 1; }
 .nav-item.now { opacity: 1; border-bottom-color: var(--purple-2); font-weight: 600; }
 .section-label { font-size: .78rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
         color: var(--muted); margin: .7rem 0 .35rem; }
 
 /* landing hero */
-.hero { text-align: center; padding: 3.6rem 1rem 1.6rem; }
-.hero h1 { font-size: 3.6rem; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; margin: 0; padding: 0; }
-.hero p { font-size: 1.2rem; color: #d9d3f5 !important; margin: 1.1rem 0 1.6rem; }
+.hero { text-align: center; padding: 2.4rem 1rem 1.4rem; }
+.hero p { font-size: 1.25rem; color: #d9d3f5 !important; margin: 0 0 1.6rem; }
 .cta { display: inline-block; background: var(--purple); color: #fff !important; padding: .75rem 1.4rem;
        border-radius: 10px; font-weight: 600; }
 
@@ -548,16 +552,17 @@ if up is not None:
         st.toast("First, calibrate: click two points on the x-axis, then two on the y-axis.", icon="🎯")
 
 # ---- top bar: brand | progress navigation | help
-h1, h2, h3 = st.columns([2.2, 5, 1.5], vertical_alignment="center")
-h1.markdown("<div class='brand'>📈 Plot Digitizer</div>", unsafe_allow_html=True)
-nav_slot = h2.empty()
-with h3:
+title_col, help_col = st.columns([6, 1.5], vertical_alignment="center")
+title_col.markdown("<div class='site-title'>Plot Digitizer</div>"
+                   "<div class='site-sub'>Extract x–y data from any graph image</div>", unsafe_allow_html=True)
+with help_col:
     with st.popover("❓ How it works"):
         st.markdown(HOW_TO)
+nav_slot = st.empty()  # the step navigation sits directly below the title
 
 if ss.img_bytes is None:
     nav_slot.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
-    st.markdown("<div class='hero'><h1>Turn any graph<br>into data</h1>"
+    st.markdown("<div class='hero'>"
                 "<p>Upload a picture of a chart, calibrate the axes, click the points,<br>and download a clean CSV.</p>"
                 "<span class='cta'>← Upload an image in the sidebar</span></div>", unsafe_allow_html=True)
     cols = st.columns(3)
