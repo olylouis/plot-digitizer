@@ -1,4 +1,4 @@
-"""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
+""Plot Digitizer - a single-page Streamlit app for extracting x-y data from an image of a graph.
 
 Workflow
   1. Upload an image (png, jpg, gif, tiff, ...).
@@ -13,6 +13,7 @@ Requirements (requirements.txt): streamlit, pillow, numpy, pandas, streamlit-ima
 
 import csv
 import html
+import inspect
 import io
 import math
 from types import SimpleNamespace
@@ -26,10 +27,11 @@ from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.set_page_config(page_title="Plot Digitizer", layout="wide")
 
-PALETTE = ["#ff2a1a", "#00c8ff", "#39ff14", "#ffb000", "#b266ff",
-           "#ff2e93", "#00e0c6", "#ffd400", "#2f6bff", "#ff7a00"]
+PALETTE = ["#ff2a1a", "#2f6bff", "#39d353", "#ff8a00", "#9b5cff", "#ffd400", "#a0522d", "#9ca3af"]
+PALETTE_EMOJI = ["🔴", "🔵", "🟢", "🟠", "🟣", "🟡", "🟤", "⚪"]  # same order as PALETTE
 CAL_NAMES = ["Point 1: origin / reference", "Point 2: on the x-axis", "Point 3: on the y-axis"]
 CAL_SHORT = ["O", "X", "Y"]
+DISP_W = 1400  # width (px) the image is rendered at; the browser scales it to the column
 
 
 # --------------------------------------------------------------------------- image handling
@@ -92,7 +94,8 @@ def add_dataset(name=None):
     i = ss.next_id
     ss.next_id += 1
     ss.datasets.append({"id": i, "name": name or f"Dataset {i}",
-                        "color": PALETTE[(i - 1) % len(PALETTE)], "pts": []})
+                        "color": PALETTE[(i - 1) % len(PALETTE)],
+                        "emoji": PALETTE_EMOJI[(i - 1) % len(PALETTE)], "pts": []})
     ss.active_id = i
 
 
@@ -100,13 +103,15 @@ def reset_all():
     ss = st.session_state
     ss.datasets, ss.next_id, ss.cal, ss.ver, ss.last_click = [], 1, [None] * 3, 0, None
     add_dataset()
+    ss.active_id = None  # the user must pick a dataset before clicking points
 
 
 def active_ds():
+    """The dataset currently selected in the switch, or None if nothing is selected yet."""
     for d in st.session_state.datasets:
-        if d["id"] == st.session_state.active_id:
+        if d["id"] == st.session_state.get("active_id"):
             return d
-    return st.session_state.datasets[0]
+    return None
 
 
 def cb_add():
@@ -119,19 +124,28 @@ def cb_delete():
     ss.datasets = [d for d in ss.datasets if d["id"] != ss.active_id]
     if not ss.datasets:
         add_dataset()
-    ss.active_id = ss.datasets[-1]["id"]
+    ss.active_id = None  # force the user to choose again
     ss.ver += 1
 
 
 def cb_undo():
+    """Undo the most recent click: a calibration point while calibrating, else a data point."""
+    ss = st.session_state
+    if any(p is None for p in ss.cal):
+        for i in (2, 1, 0):
+            if ss.cal[i] is not None:
+                ss.cal[i] = None
+                break
+        return
     d = active_ds()
-    if d["pts"]:
+    if d and d["pts"]:
         d["pts"].pop()
-    st.session_state.ver += 1
+        ss.ver += 1
 
 
 def cb_clear():
-    active_ds()["pts"] = []
+    if active_ds():
+        active_ds()["pts"] = []
     st.session_state.ver += 1
 
 
@@ -253,6 +267,16 @@ footer { visibility: hidden; }
         letter-spacing: 1px; background: rgba(255,255,255,.05); }
 .pill.active { background: rgba(255,255,255,.18); box-shadow: 0 0 12px rgba(255,255,255,.25); }
 
+/* dataset switch (radio styled as coloured tabs) */
+.switch-title { font-family: 'Barlow Condensed', sans-serif; font-size: 1.05rem; font-weight: 700;
+                letter-spacing: 2px; text-transform: uppercase; color: #ffd79a !important; margin-bottom: .2rem; }
+.st-key-active_id [role="radiogroup"] { gap: .6rem; flex-wrap: wrap; }
+.st-key-active_id [role="radiogroup"] > label { border: 3px solid #8a3414; border-radius: 10px;
+        padding: .35rem 1rem; background: rgba(255,255,255,.05); cursor: pointer; margin: 0; }
+.st-key-active_id [role="radiogroup"] > label > div:first-child { display: none; }
+.st-key-active_id [role="radiogroup"] > label:has(input:checked) * { color: #111 !important; font-weight: 800; }
+.st-key-active_id [role="radiogroup"] > label:hover { filter: brightness(1.25); }
+
 /* sidebar */
 [data-testid="stSidebar"] { background: linear-gradient(180deg, #1d0806, #0a0303);
         border-right: 3px solid #ff6a1a; box-shadow: 0 0 26px rgba(255,106,26,.5); }
@@ -293,6 +317,22 @@ footer { visibility: hidden; }
 .stApp iframe { border: 3px solid #c9ccd1; border-radius: 12px; box-shadow: 0 0 24px rgba(255,106,26,.6);
         background: #fff; }
 .stApp iframe[height="0"] { border: 0 !important; box-shadow: none !important; }
+/* flashing "calibrate first" banner */
+@keyframes flash { 0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(255,212,0,.4); }
+                   50% { opacity: .5; box-shadow: 0 0 32px rgba(255,212,0,.95); } }
+.flash { animation: flash 1.2s ease-in-out infinite; border: 3px solid #ffd400; background: rgba(255,212,0,.14);
+         border-radius: 12px; padding: .8rem 1.1rem; margin: .4rem 0 .8rem; font-size: 1.1rem; font-weight: 600; }
+.flash, .flash * { color: #fff1b8 !important; }
+.flash b { color: #ffd400 !important; }
+
+/* big, easy undo button */
+.st-key-undo_btn button { min-height: 3.2rem; font-size: 1.2rem; font-weight: 800 !important; width: 100%; }
+.st-key-undo_btn button:disabled { opacity: .35; }
+.st-key-imgwrap { display: flex; justify-content: center; }
+[data-testid="stPopoverBody"] { background: #1d0806 !important; border: 2px solid #ff6a1a !important; }
+[data-testid="stPopoverBody"] * { color: #ffe9d2; }
+.stApp [data-baseweb="tab-list"] { gap: .6rem; }
+.stApp [data-baseweb="tab"] * { color: #ffd79a !important; font-weight: 700; }
 </style>
 """
 
@@ -310,7 +350,7 @@ UNDO_JS = """
     if (tag === 'input' || tag === 'textarea' || t.isContentEditable) return;  // keep normal text undo
     e.preventDefault();
     const btn = Array.from(top.document.querySelectorAll('button'))
-                     .find(b => b.innerText.includes('Undo'));
+                     .find(b => b.innerText.toLowerCase().includes('undo'));
     if (btn) btn.click();
   }
   function bind(doc) {
@@ -340,6 +380,45 @@ def steps_html(states):
     return "<div class='steps'>" + "".join(chips) + "</div>"
 
 
+def click_image(img, key):
+    """Show the image full-width (centred in the page) and return the click, across library versions."""
+    params = inspect.signature(streamlit_image_coordinates).parameters
+    kwargs = {}
+    if "use_container_width" in params:
+        kwargs["use_container_width"] = True
+    elif "use_column_width" in params:
+        kwargs["use_column_width"] = "always"
+    return streamlit_image_coordinates(img, key=key, **kwargs)
+
+
+def make_figure(datasets, tf, xl, yl, logx, logy, title, connect):
+    """Matplotlib figure of the digitized data (same dataset colours and axis scales as the app)."""
+    from matplotlib.figure import Figure  # imported here so a missing matplotlib can't break the whole app
+    fig = Figure(figsize=(8, 5.5), dpi=100)
+    ax = fig.subplots()
+    plotted = False
+    for d in datasets:
+        if not d["pts"]:
+            continue
+        xy = np.array([tf.to_data(*p) for p in d["pts"]], dtype=float)
+        ax.plot(xy[:, 0], xy[:, 1], marker="o", markersize=6, markeredgecolor="black",
+                linestyle="-" if connect else "none", linewidth=1.5, color=d["color"], label=d["name"])
+        plotted = True
+    ax.set_xlabel(xl)
+    ax.set_ylabel(yl)
+    if logx:
+        ax.set_xscale("log")
+    if logy:
+        ax.set_yscale("log")
+    ax.grid(True, which="both", alpha=0.3)
+    if title:
+        ax.set_title(title)
+    if plotted:
+        ax.legend()
+    fig.tight_layout()
+    return fig, plotted
+
+
 # --------------------------------------------------------------------------- UI
 ss = st.session_state
 st.markdown(CSS, unsafe_allow_html=True)
@@ -352,16 +431,17 @@ st.markdown("<div class='hero'><span class='stamp'>TOP SECRET</span>"
 with st.sidebar:
     st.markdown("### 🕶️ Intel (image)")
     up = st.file_uploader("Upload a graph image", type=["png", "jpg", "jpeg", "gif", "tif", "tiff", "bmp", "webp"],
-                          label_visibility="collapsed")
+                          label_visibility="collapsed",
+                          help="PNG, JPG, GIF, TIFF (and BMP/WebP). Colour or greyscale.")
 
 if up is None:
     st.markdown(steps_html(["now", "", "", ""]), unsafe_allow_html=True)
     cols = st.columns(3)
-    cards = [("🎯 1 · Calibrate the gadget", "Click the origin, a point on the x-axis and a point on the y-axis, then type "
-                               "their known values. Rotated scans and log axes are supported."),
-             ("🛰️ 2 · Capture the data", "Add one or more named datasets and click along each curve. "
-                              "Zoom in for precision; undo or edit points any time."),
-             ("📁 3 · Extract the files", "Download a tidy CSV with dataset names, axis labels and every x/y value.")]
+    cards = [("🎯 1 · Calibrate the gadget", "Click the origin, a point on the x-axis and a point on the y-axis, then "
+                                           "type their known values. Rotated scans and log axes are supported."),
+             ("🛰️ 2 · Capture the data", "Pick a dataset in the coloured switch, then click along its curve. "
+                                        "Zoom in for precision; undo or edit points any time."),
+             ("📁 3 · Extract the files", "Preview your graph, then download a CSV plus the graph as an image or PDF.")]
     for col, (title, body) in zip(cols, cards):
         with col.container(border=True):
             st.markdown(f"**{title}**")
@@ -374,57 +454,60 @@ file_key = f"{up.name}-{len(file_bytes)}"
 if ss.get("file_key") != file_key:
     ss.file_key = file_key
     reset_all()
+    st.toast("First, calibrate: click the ORIGIN, then the X-AXIS, then the Y-AXIS.", icon="🎯")
 try:
     im = load_image(file_bytes)
 except Exception as e:  # noqa: BLE001
     st.error(f"Could not read that image: {e}")
     st.stop()
 
+# ---- sidebar part 1: axes & calibration (always available)
 with st.sidebar:
     with st.expander("📐 Axes & calibration (gadget setup)", expanded=True):
         c1, c2 = st.columns(2)
-        xlabel = c1.text_input("x label", "x", key="xlabel") or "x"
-        ylabel = c2.text_input("y label", "y", key="ylabel") or "y"
+        xlabel = c1.text_input("x label", "x", key="xlabel", help="Name of the x quantity (goes in the CSV)") or "x"
+        ylabel = c2.text_input("y label", "y", key="ylabel", help="Name of the y quantity (goes in the CSV)") or "y"
         c1, c2 = st.columns(2)
-        c1.checkbox("x log scale", key="logx")
-        c2.checkbox("y log scale", key="logy")
+        c1.checkbox("x log scale", key="logx", help="Tick if the x-axis of your graph is logarithmic")
+        c2.checkbox("y log scale", key="logy", help="Tick if the y-axis of your graph is logarithmic")
         st.caption("Click 3 points on the image in order, then enter their data values. "
                    "Pick points on the axes — rotation is corrected automatically.")
         c1, c2 = st.columns(2)
-        c1.number_input("Point 1 · x", value=0.0, format="%g", key="cx0")
-        c2.number_input("Point 1 · y", value=0.0, format="%g", key="cy0")
+        c1.number_input("Point 1 · x", value=0.0, format="%g", key="cx0", help="x value at the origin point")
+        c2.number_input("Point 1 · y", value=0.0, format="%g", key="cy0", help="y value at the origin point")
         c1, c2 = st.columns(2)
-        c1.number_input("Point 2 · x", value=1.0, format="%g", key="cx1", help="Point on the x-axis")
-        c2.number_input("Point 3 · y", value=1.0, format="%g", key="cy1", help="Point on the y-axis")
+        c1.number_input("Point 2 · x", value=1.0, format="%g", key="cx1", help="x value of the point on the x-axis")
+        c2.number_input("Point 3 · y", value=1.0, format="%g", key="cy1", help="y value of the point on the y-axis")
         for i, p in enumerate(ss.cal):
             st.write(("✅ " if p else "⬜ ") + CAL_NAMES[i] + (f" — ({p[0]:.0f}, {p[1]:.0f}) px" if p else ""))
         st.button("↺ Redo calibration", on_click=cb_reset_cal)
 
-    with st.expander("🗂️ Datasets (case files)", expanded=True):
-        st.text_input("New dataset name", key="new_name", placeholder="e.g. Control group")
-        st.button("➕ Add dataset", on_click=cb_add)
-        ids = [d["id"] for d in ss.datasets]
-        if ss.get("active_id") not in ids:
-            ss.active_id = ids[0]
-        lookup = {d["id"]: d for d in ss.datasets}
-        st.selectbox("Active dataset (clicks go here)", ids, key="active_id",
-                     format_func=lambda i: f"{lookup[i]['name']} ({len(lookup[i]['pts'])} pts)")
-        ds = active_ds()
-        ds["name"] = st.text_input("Rename active dataset", value=ds["name"], key=f"name_{ds['id']}")
-        c1, c2, c3 = st.columns(3)
-        c1.button("↩ Undo", on_click=cb_undo, help="Remove last point of the active dataset")
-        c2.button("Clear", on_click=cb_clear, help="Remove all points of the active dataset")
-        c3.button("🗑 Delete", on_click=cb_delete, help="Delete the active dataset")
-
-    with st.expander("🔍 View & zoom", expanded=True):
-        zoom = st.slider("Zoom", 1.0, 10.0, 1.0, 0.25)
-        panx = st.slider("Pan left ↔ right", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
-        pany = st.slider("Pan up ↔ down", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0)
-        disp_w = st.slider("Display width (px)", 500, 1500, 900, 50)
-
 tf, tf_err = get_transform()
-ds = active_ds()
+locked = tf is None  # dataset tools stay greyed out until calibration is done
+
+# ---- sidebar part 2: datasets (locked until calibrated)
+with st.sidebar:
+    with st.expander("🗂️ Datasets (case files)", expanded=True):
+        with st.container(key="ds_side"):
+            st.text_input("New dataset name", key="new_name", placeholder="e.g. Control group", disabled=locked)
+            st.button("➕ Add dataset", on_click=cb_add, disabled=locked)
+            ds = active_ds()
+            if ds is None:
+                st.caption("Pick a dataset in the switch at the top of the page to rename or delete it.")
+            else:
+                ds["name"] = st.text_input("Rename active dataset", value=ds["name"], key=f"name_{ds['id']}")
+            c1, c2 = st.columns(2)
+            c1.button("Clear points", on_click=cb_clear, help="Remove all points of the active dataset",
+                      disabled=locked or ds is None)
+            c2.button("🗑 Delete", on_click=cb_delete, help="Delete the active dataset",
+                      disabled=locked or ds is None)
+
+if locked:  # fade everything dataset-related so it is obvious calibration comes first
+    st.markdown("<style>.st-key-ds_lock, .st-key-ds_side { opacity: .28; pointer-events: none; "
+                "filter: grayscale(.8); }</style>", unsafe_allow_html=True)
+
 total_pts = sum(len(d["pts"]) for d in ss.datasets)
+calibrating = any(p is None for p in ss.cal)
 
 # ---- progress chips
 st.markdown(steps_html([
@@ -434,47 +517,91 @@ st.markdown(steps_html([
     "now" if total_pts else "",
 ]), unsafe_allow_html=True)
 
-left, right = st.columns([2.2, 1], gap="large")
+# ---- top bar: dataset switch (top-left) | undo | help
+bar_l, bar_m, bar_r = st.columns([6, 1.5, 1.4], vertical_alignment="bottom", gap="medium")
+with bar_l:
+    st.markdown("<div class='switch-title'>Active dataset — choose one before placing points</div>",
+                unsafe_allow_html=True,
+                help="Each dataset has its own colour. Points you click are added to the dataset selected here. "
+                     "Locked until the origin, x-axis and y-axis points are set.")
+    by_id = {d["id"]: d for d in ss.datasets}
+    with st.container(key="ds_lock"):
+        st.radio("Active dataset", list(by_id), index=None, horizontal=True, key="active_id",
+                 label_visibility="collapsed", disabled=locked,
+                 format_func=lambda i: f"{by_id[i]['emoji']}  {by_id[i]['name']}  ·  {len(by_id[i]['pts'])}")
+ds = active_ds()
+st.markdown("<style>" + "".join(
+    f".st-key-active_id [role='radiogroup'] > label:nth-child({n}) {{ border-color: {d['color']} !important; }}"
+    f".st-key-active_id [role='radiogroup'] > label:nth-child({n}):has(input:checked) "
+    f"{{ background: {d['color']} !important; box-shadow: 0 0 14px {d['color']}; }}"
+    for n, d in enumerate(ss.datasets, 1)) + "</style>", unsafe_allow_html=True)
 
-with left:
-    if any(p is None for p in ss.cal):
-        nxt = ss.cal.index(None)
-        st.info(f"**🎯 Calibrating gadget:** click **{CAL_NAMES[nxt]}** on the image ({nxt + 1}/3). "
-                "Zoom in from the sidebar for precision.")
-    elif tf is None:
-        st.warning(tf_err)
-    else:
-        st.success(f"**🕵️ Mission live:** click to add points to **{ds['name']}**.")
+with bar_m:
+    can_undo = any(p is not None for p in ss.cal) if calibrating else bool(ds and ds["pts"])
+    st.button("↩ Undo", key="undo_btn", on_click=cb_undo, disabled=not can_undo, type="secondary",
+              help="Removes your last click (a calibration point while calibrating, otherwise a data point). "
+                   "Shortcut: Ctrl+Z / Cmd+Z.")
+with bar_r:
+    with st.popover("❓ How it works", help="Step-by-step instructions"):
+        st.markdown(
+            "**1 · Upload** a graph image in the sidebar.\n\n"
+            "**2 · Calibrate (do this first!)** Click the **origin**, then a point on the **x-axis**, then a point on "
+            "the **y-axis**. Type the real values of those points in the sidebar, and tick *log scale* if an axis is "
+            "logarithmic. Rotated scans are fine — pick points that lie on the actual axes.\n\n"
+            "**3 · Choose a dataset** with the coloured switch (top-left). Add more datasets in the sidebar.\n\n"
+            "**4 · Click the data points** on the image. Each point is drawn in its dataset's colour. "
+            "Use **Undo** (or Ctrl+Z) to remove the last click, and zoom/pan to click precisely.\n\n"
+            "**5 · Check & export** in the tabs under the image: edit the points table, preview the graph, then "
+            "download the **CSV**, and the graph as an **image (PNG) or PDF**.")
 
-    view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, zoom, panx, pany, disp_w)
-    click = streamlit_image_coordinates(view, key=f"img_{ss.file_key}")
-    if click:
-        sig = (click.get("x"), click.get("y"), click.get("unix_time"))
-        if sig != ss.last_click:
-            ss.last_click = sig
-            px = l + click["x"] / click["width"] * (r - l)
-            py = t + click["y"] / click["height"] * (b - t)
-            if any(p is None for p in ss.cal):
-                ss.cal[ss.cal.index(None)] = (px, py)
-                st.rerun()
-            elif tf is not None:
-                ds["pts"].append((px, py))
-                ss.ver += 1
-                st.rerun()
+# ---- zoom controls (next to the image so precise clicking is easy)
+z1, z2, z3 = st.columns(3)
+zoom = z1.slider("🔍 Zoom", 1.0, 10.0, 1.0, 0.25, help="Magnify the image to place points more precisely")
+panx = z2.slider("Pan ↔", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0, help="Move the zoomed view left/right")
+pany = z3.slider("Pan ↕", 0.0, 1.0, 0.5, 0.01, disabled=zoom == 1.0, help="Move the zoomed view up/down")
 
-with right:
-    m1, m2 = st.columns(2)
-    m1.metric("Points (active)", len(ds["pts"]))
-    m2.metric("Points (all)", total_pts)
-    st.markdown("".join(
-        f"<span class='pill{' active' if d['id'] == ds['id'] else ''}' style='border-color:{d['color']}'>"
-        f"<span style='color:{d['color']}'>●</span> {html.escape(d['name'])} · {len(d['pts'])}</span>"
-        for d in ss.datasets), unsafe_allow_html=True)
+# ---- instructions banner
+if calibrating:
+    nxt = ss.cal.index(None)
+    st.markdown(
+        f"<div class='flash'>⚠️ <b>FIRST, CALIBRATE!</b> Before choosing a dataset, click the <b>origin</b>, then a point on the "
+        f"<b>x-axis</b>, then a point on the <b>y-axis</b>. &nbsp;→ Now click: <b>{CAL_NAMES[nxt]}</b> ({nxt + 1}/3)</div>",
+        unsafe_allow_html=True)
+elif tf is None:
+    st.warning(tf_err)
+elif ds is None:
+    st.warning("**Calibration done!** Now select a dataset in the coloured switch (top-left) before clicking any points.")
+else:
+    st.success(f"**🕵️ Mission live:** click to add points to **{ds['name']}** {ds['emoji']}.")
 
-    st.markdown(f"##### Points — {ds['name']}")
+# ---- the image: large and centred
+view, (l, t, r, b) = render_view(im, ss.datasets, ss.cal, zoom, panx, pany, DISP_W)
+with st.container(key="imgwrap"):
+    click = click_image(view, key=f"img_{ss.file_key}")
+if click:
+    sig = (click.get("x"), click.get("y"), click.get("unix_time"))
+    if sig != ss.last_click:
+        ss.last_click = sig
+        px = l + click["x"] / click["width"] * (r - l)
+        py = t + click["y"] / click["height"] * (b - t)
+        if calibrating:
+            ss.cal[ss.cal.index(None)] = (px, py)
+            st.rerun()
+        elif tf is not None and ds is not None:
+            ds["pts"].append((px, py))
+            ss.ver += 1
+            st.rerun()
+
+# ---- tabs under the image
+tab_pts, tab_prev = st.tabs(["📋 Points table (live, editable)", "👁️ Preview & download"])
+
+with tab_pts:
     if tf is None:
         st.caption("Finish calibration to see and edit data values.")
+    elif ds is None:
+        st.caption("Select a dataset in the switch to see and edit its points.")
     else:
+        st.markdown(f"##### {ds['emoji']} {ds['name']} — {len(ds['pts'])} points")
         df = pd.DataFrame([tf.to_data(*p) for p in ds["pts"]], columns=["x", "y"], dtype=float)
         edited = st.data_editor(
             df, num_rows="dynamic", hide_index=True,
@@ -488,9 +615,50 @@ with right:
             ds["pts"] = [p for p in pts if p is not None]
             ss.ver += 1
             st.rerun()  # marks on the image update from the edited table
+    if tf is not None:
+        st.download_button("⬇️ Download CSV (all datasets)", build_csv(ss.datasets, tf, xlabel, ylabel),
+                           file_name="digitized_data.csv", mime="text/csv", key="dl_csv_table")
 
-        csv_text = build_csv(ss.datasets, tf, xlabel, ylabel)
-        st.download_button("⬇️ Download CSV (mission files)", csv_text, file_name="digitized_data.csv",
-                           mime="text/csv")
-        with st.expander("Preview full CSV"):
-            st.code(csv_text, language="text")
+with tab_prev:
+    if tf is None:
+        st.caption("Finish calibration, then add some points to preview your graph.")
+    else:
+        pc1, pc2 = st.columns([3, 1])
+        gtitle = pc1.text_input("Graph title (optional)", key="gtitle")
+        connect = pc2.checkbox("Connect points", value=True, key="connect")
+        try:
+            fig, plotted = make_figure(ss.datasets, tf, xlabel, ylabel, ss.logx, ss.logy, gtitle, connect)
+            if plotted:
+                st.pyplot(fig)
+            else:
+                st.info("No points yet — pick a dataset and click on the graph. A preview will appear here.")
+        except Exception as e:  # noqa: BLE001  (a preview problem must never take the app down)
+            fig, plotted = None, False
+            st.warning(f"Preview unavailable: {e}")
+
+        st.markdown("##### Download")
+        d1, d2 = st.columns(2)
+        with d1:
+            st.markdown("**Data**")
+            st.download_button("⬇️ Download CSV", build_csv(ss.datasets, tf, xlabel, ylabel),
+                               file_name="digitized_data.csv", mime="text/csv", key="dl_csv_prev")
+        with d2:
+            st.markdown("**Graph**")
+            fmt = st.radio("Graph file type", ["Image (PNG)", "PDF"], horizontal=True, key="graph_fmt",
+                           label_visibility="collapsed")
+            if plotted and fig is not None:
+                try:
+                    buf = io.BytesIO()
+                    if fmt.startswith("Image"):
+                        fig.savefig(buf, format="png", dpi=200, bbox_inches="tight")
+                        name, mime = "digitized_graph.png", "image/png"
+                    else:
+                        fig.savefig(buf, format="pdf", bbox_inches="tight")
+                        name, mime = "digitized_graph.pdf", "application/pdf"
+                    st.download_button(f"⬇️ Download graph ({'PNG' if fmt.startswith('Image') else 'PDF'})",
+                                       buf.getvalue(), file_name=name, mime=mime, key="dl_graph")
+                except Exception as e:  # noqa: BLE001
+                    st.warning(f"Could not create that file: {e}")
+            else:
+                st.caption("Add points to enable the graph download.")
+
