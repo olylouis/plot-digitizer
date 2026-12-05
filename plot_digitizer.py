@@ -661,4 +661,3 @@ with tab_prev:
                     st.warning(f"Could not create that file: {e}")
             else:
                 st.caption("Add points to enable the graph download.")
-
